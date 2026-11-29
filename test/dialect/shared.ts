@@ -64,6 +64,7 @@ const effectiveNulls = (
   return dir === 'asc' ? meta.defaultNullsSortAsc : invertNulls(meta.defaultNullsSortAsc)
 }
 
+// Records JavaScript < and dialect null rules, not the library order contract.
 const compareRows = (a: TestRow, b: TestRow, sorts: SortSet<TestDB, 'users', TestRow>, meta: DialectMeta): number => {
   for (const s of sorts) {
     const col = stripTable(s.col as string)
@@ -219,13 +220,13 @@ export const runSharedTests = (
   })
 
   it(`respects ${dialectName} NULLS behavior and paginates with NULLs`, async () => {
-    const { fetchAllPlainSorted, page } = createHelpers()
+    const { baseBuilder, page } = createHelpers()
     const sorts: SortSet<TestDB, 'users', TestRow> = [
       { col: 'users.rating', dir: 'asc' },
       { col: 'users.id', dir: 'asc' },
     ]
 
-    const expected = await fetchAllPlainSorted(sorts)
+    const expected = await baseBuilder().orderBy('rating', 'asc').orderBy('id', 'asc').execute()
     const first = await page(3, sorts)
 
     const ascNulls = nullsForDir(meta.defaultNullsSortAsc, 'asc')
