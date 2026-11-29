@@ -1,0 +1,18 @@
+
+25d57524b2de05523fac77a6663aebc7efdbaad6 - don't we still want to prove an example of how stash codec works, within the pipe?
+
+512e2f610b37782cd46a08fdc2bae833bad2a4fb - doesn't explain what a snapshot transaction is. Also be clear: no changing sort set allowed, changes to values of fields within a sort set might cause skip / duplication of the row within the walk.
+
+9851e8f19f37eae579f1a8eeb59f99957b1193ca - explain this. Double review it. Any type tests needed?
+
+bdb1427cbcaffb8334895875495c5c23fe10c808 - double review. Comment at top won't age well
+
+446ba6f14459578d4fe1d29ce8c10577af251d7b - defer for thorough review
+
+05a52d0304e8e6b84c55ab2c5a76e0cb2938e877 - sufficient testing? What about on subqueries?
+
+7864a099019cbb51995249f2d9c65eb2e1341c8c - shouldn't complain about invalid sorts at point of defining?
+
+e24d4159217c7548ba200664cbd36330fc40d1a7 - Should prefer to advise to ::text on query, rather than change the storage type?
+
+0a1516644893dee4175b79cb960b981069e9739b - defer for thorough review
