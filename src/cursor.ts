@@ -142,7 +142,10 @@ const NULLS_SIG_OMITTED = '-'
 
 export const sortSignature = (sorts: SortSet<any, any, any>) => {
   const sig = sorts
-    .map((s) => `${'output' in s ? s.output : s.col}:${s.dir ?? 'asc'}:${s.nulls ?? NULLS_SIG_OMITTED}`)
+    .map((s) => {
+      const name = 'output' in s ? `${s.col}:${s.output}` : s.col
+      return `${name}:${s.dir ?? 'asc'}:${s.nulls ?? NULLS_SIG_OMITTED}`
+    })
     .join('|')
   return createHash('sha256').update(sig).digest('hex').slice(0, 8)
 }

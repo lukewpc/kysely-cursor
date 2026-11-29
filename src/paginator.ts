@@ -1,7 +1,7 @@
 import { base64UrlCodec } from './codec/base64Url.js'
 import { codecPipe } from './codec/codec.js'
 import { superJsonCodec } from './codec/superJson.js'
-import { decodeCursor, invertNulls, resolveEdges, resolvePageTokens, sortSignature } from './cursor.js'
+import { decodeCursor, getSortOutput, invertNulls, resolveEdges, resolvePageTokens, sortSignature } from './cursor.js'
 import { PaginationError } from './error.js'
 import type { SortSet } from './sorting.js'
 import { applyDefaultDirection } from './sorting.js'
@@ -109,6 +109,10 @@ const assertLimitSorts = (limit: number, sorts: readonly unknown[], maxLimit?: n
   }
   if (!Array.isArray(sorts) || sorts.length < 1)
     throw new PaginationError({ message: 'Cannot paginate without sorting', code: 'INVALID_SORT' })
+
+  const outputNames = sorts.map((sort) => getSortOutput(sort as any))
+  if (new Set(outputNames).size !== outputNames.length)
+    throw new PaginationError({ message: 'Duplicate sort output names', code: 'INVALID_SORT' })
 }
 
 const invertSorts = <S extends SortSet<any, any, any>>(sorts: S): S =>

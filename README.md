@@ -257,7 +257,7 @@ Failures throw `PaginationError` with a `code`:
 | Code               | Typical cause                                                 |
 | ------------------ | ------------------------------------------------------------- |
 | `INVALID_TOKEN`    | Corrupt/expired token, sort signature mismatch, bad offset    |
-| `INVALID_SORT`     | Empty sorts, or `nulls` on a dialect that does not support it |
+| `INVALID_SORT`     | Empty sorts, duplicate output names, or `nulls` on a dialect that does not support it |
 | `INVALID_LIMIT`    | Non-positive limit, or above `maxLimit`                       |
 | `UNEXPECTED_ERROR` | Internal or codec failure (see `cause`)                       |
 
