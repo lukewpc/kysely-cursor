@@ -51,7 +51,8 @@ const queryPage = async <DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O
   const decodedCursor = cursor ? await decodeCursor(cursor, cursorCodec) : null
   const sortsApplied = decodedCursor?.type === 'prev' ? invertSorts(sorts) : sorts
 
-  let q = dialect.applySort(query, sortsApplied)
+  let q = query.clearOrderBy().clearLimit().clearOffset()
+  q = dialect.applySort(q, sortsApplied)
   q = dialect.applyLimit(q, limit + 1, decodedCursor?.type)
 
   if (decodedCursor) {

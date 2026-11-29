@@ -224,7 +224,7 @@ await paginator.paginate({
 })
 ```
 
-The paginator only adds **order**, **limit**, and the **keyset/offset seek**. Put filters on `query` yourself.
+Sorts replace an existing ORDER BY, and the paginator replaces limit and offset. Put filters on `query` yourself.
 
 **Result shape:**
 

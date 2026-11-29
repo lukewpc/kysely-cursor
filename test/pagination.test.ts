@@ -35,6 +35,15 @@ function makeBuilder<DB, TB extends keyof DB, O>(rows: O[]): SelectQueryBuilder<
     orderBy(_: any, __?: any) {
       return self as unknown as SelectQueryBuilder<DB, TB, O>
     },
+    clearOrderBy() {
+      return this
+    },
+    clearLimit() {
+      return this
+    },
+    clearOffset() {
+      return this
+    },
     where(_: any) {
       return self as unknown as SelectQueryBuilder<DB, TB, O>
     },

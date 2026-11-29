@@ -19,6 +19,7 @@ export class MssqlPaginationDialect extends BasePaginationDialect {
     limit: number,
     cursorType?: 'next' | 'prev' | 'offset',
   ): SelectQueryBuilder<DB, TB, O> {
-    return cursorType === 'offset' ? builder.fetch(limit) : builder.top(limit)
+    const cleared = builder.clearLimit().clearOffset()
+    return cursorType === 'offset' ? cleared.fetch(limit) : cleared.top(limit)
   }
 }

@@ -100,6 +100,15 @@ describe('SQL clause reproductions', () => {
     expect(page.items.map((row: { id: number }) => row.id)).toEqual([1, 2])
   })
 
+  it('direct page limit on the base dialect drops a previous limit and offset', () => {
+    const base = db.selectFrom('posts').select(['id']).limit(10).offset(5)
+    const compiled = dialect.applyLimit(base, 6).compile()
+
+    expect(compiled.sql.toLowerCase()).toContain('limit')
+    expect(compiled.sql.toLowerCase()).not.toContain('offset')
+    expect(compiled.parameters).toEqual([6])
+  })
+
   it('visits every row when two sort keys share an output name', async () => {
     const query = db.selectFrom('links').select(['id', 'author_id'])
     const sorts = [

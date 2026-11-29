@@ -14,7 +14,7 @@ export abstract class BasePaginationDialect implements PaginationDialect {
     builder: SelectQueryBuilder<DB, TB, O>,
     limit: number,
   ): SelectQueryBuilder<DB, TB, O> {
-    return builder.limit(limit)
+    return builder.clearLimit().clearOffset().limit(limit)
   }
 
   applyOffset<DB, TB extends keyof DB, O>(
