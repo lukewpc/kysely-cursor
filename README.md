@@ -313,6 +313,9 @@ Usually no. The library fetches `limit + 1` rows to set `hasNextPage`. `prevPage
 **How do I force SQL without row-value compare?**  
 `keysetStrategy: 'portable'`.
 
+**What if a sort column changes during a walk?**  
+A mutable sort column can skip or repeat a row, and the caller owns any snapshot transaction.
+
 ---
 
 ## Development
