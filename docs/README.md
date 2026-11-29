@@ -70,7 +70,7 @@ Ordered as in [What to fix](#what-to-fix).
 | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | [design/not-null-is-unchecked.md](./design/not-null-is-unchecked.md)                                     | `notNull: true` drops real nulls                            |
 | [design/nullable-key-forces-null-safe-predicate.md](./design/nullable-key-forces-null-safe-predicate.md) | One nullable key forces the slow predicate for every column |
-| [design/nulls-first-last-mysql-mssql.md](./design/nulls-first-last-mysql-mssql.md)                       | MySQL and SQL Server reject `nulls`                         |
+| [design/nulls-first-last-mysql-mssql.md](./design/nulls-first-last-mysql-mssql.md)                       | MySQL and SQL Server place explicit nulls with a leading key |
 | [design/seek-performance-by-dialect.md](./design/seek-performance-by-dialect.md)                         | Deep pages are flat on Postgres and grow on SQL Server      |
 | [design/untrusted-cursor-values.md](./design/untrusted-cursor-values.md)                                 | Cursor values are `z.any()`, with no token or offset cap    |
 | [design/aes-shared-salt.md](./design/aes-shared-salt.md)                                                 | Every app derives AES keys with the same public salt        |

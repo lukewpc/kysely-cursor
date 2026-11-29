@@ -1,4 +1,4 @@
-import type { OrderByExpression, SelectQueryBuilder } from 'kysely'
+import type { OrderByExpression, ReferenceExpression, SelectQueryBuilder } from 'kysely'
 
 import { PaginationError } from '~/error.js'
 
@@ -14,7 +14,7 @@ export abstract class BasePaginationDialect implements PaginationDialect {
     builder: SelectQueryBuilder<DB, TB, O>,
     limit: number,
   ): SelectQueryBuilder<DB, TB, O> {
-    return builder.limit(limit)
+    return builder.clearLimit().clearOffset().limit(limit)
   }
 
   applyOffset<DB, TB extends keyof DB, O>(
@@ -31,16 +31,31 @@ export abstract class BasePaginationDialect implements PaginationDialect {
     for (const s of sorts) {
       const dir = s.dir ?? 'asc'
 
+      if (s.nulls && !this.meta.supportsNullSortDirective) {
+        let nullDir: 'asc' | 'desc'
+        switch (s.nulls) {
+          case 'last':
+            nullDir = 'asc'
+            break
+          case 'first':
+            nullDir = 'desc'
+            break
+          default:
+            throw new PaginationError({
+              message: 'Unsupported nulls first/last',
+              code: 'INVALID_SORT',
+            })
+        }
+        builder = builder.orderBy(
+          this.nullSortKey(s.col as ReferenceExpression<DB, TB>) as OrderByExpression<DB, TB, O>,
+          nullDir,
+        )
+      }
+
       builder = builder.orderBy(s.col as OrderByExpression<DB, TB, O>, (a) => {
         const sort = dir === 'desc' ? a.desc() : a.asc()
 
-        if (!s.nulls) return sort
-
-        if (!this.meta.supportsNullSortDirective)
-          throw new PaginationError({
-            code: 'INVALID_SORT',
-            message: 'This dialect does not support nulls first/last',
-          })
+        if (!s.nulls || !this.meta.supportsNullSortDirective) return sort
 
         switch (s.nulls) {
           case 'first':
@@ -57,6 +72,13 @@ export abstract class BasePaginationDialect implements PaginationDialect {
     }
 
     return builder as SelectQueryBuilder<DB, TB, O>
+  }
+
+  protected nullSortKey(_col: ReferenceExpression<any, any>): OrderByExpression<any, any, any> {
+    throw new PaginationError({
+      code: 'INVALID_SORT',
+      message: 'This dialect does not support nulls first/last',
+    })
   }
 
   applyCursor<DB, TB extends keyof DB, O>(

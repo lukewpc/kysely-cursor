@@ -42,7 +42,7 @@ Requires **Node ≥ 20**, **ESM only**, and **Kysely ≥ 0.28.6** (peer dependen
 
 ```ts
 import { Kysely } from 'kysely'
-import { createPaginator, PostgresPaginationDialect } from 'kysely-cursor'
+import { createPaginator, defineSorts, PostgresPaginationDialect } from 'kysely-cursor'
 
 type DB = { posts: { id: number; title: string; created_at: Date } }
 
@@ -54,10 +54,10 @@ const paginator = createPaginator({
 
 // Last sort column must be unique and non-null (usually the primary key).
 // notNull: true on non-null columns enables faster seek SQL — see below.
-const sorts = [
+const sorts = defineSorts([
   { col: 'posts.created_at', dir: 'desc', notNull: true },
   { col: 'posts.id', dir: 'desc' },
-] as const
+])
 
 const query = db.selectFrom('posts').select(['id', 'title', 'created_at'])
 
@@ -76,15 +76,37 @@ const page2 = await paginator.paginate({
 
 Use the same pattern with `MysqlPaginationDialect`, `MssqlPaginationDialect`, or `SqlitePaginationDialect`.
 
+**Sub-millisecond timestamps.** `pg`, `mysql2`, and `tedious` turn timestamp columns into JavaScript `Date` values and drop digits past milliseconds. A sort on that `Date` can replay the boundary row, because the next seek compares the original column to the truncated instant. Store the column as `timestamp(3)` (Postgres), `datetime2(3)` (SQL Server), or `DATETIME(3)` (MySQL) when every value should fit in a `Date`.
+
+### Full-precision string cursors
+
+Select a text cast as `created_at_key` and set `output` to that field. `col` stays `posts.created_at`, so ordering and the seek use the timestamp column.
+
+```ts
+import { sql } from 'kysely'
+
+const query = db
+  .selectFrom('posts')
+  .select(['id', 'title'])
+  .select(sql<string>`created_at::text`.as('created_at_key'))
+
+const sorts = defineSorts([
+  { col: 'posts.created_at', dir: 'desc', notNull: true, output: 'created_at_key' },
+  { col: 'posts.id', dir: 'desc' },
+])
+```
+
+Other dialects need their own text cast; `timestamptz::text` follows DateStyle, and the cursor string should not be parsed back into `Date`.
+
 ---
 
 ## Sorts
 
 ```ts
-const sorts = [
+const sorts = defineSorts([
   { col: 'posts.created_at', dir: 'desc', notNull: true },
   { col: 'posts.id', dir: 'desc' }, // unique tie-breaker
-] as const
+])
 ```
 
 | Field     | Meaning                                                                                                |
@@ -93,7 +115,7 @@ const sorts = [
 | `dir`     | `'asc'` (default) or `'desc'`                                                                          |
 | `output`  | Field name on each result row. Defaults to the last segment of `col` (so `posts.id` → `id`)            |
 | `notNull` | Opt-in guarantee that this column has no NULLs; unlocks faster SQL (see [Faster seeks](#faster-seeks)) |
-| `nulls`   | Put NULLs `'first'` or `'last'`. Postgres and SQLite only; MySQL and SQL Server throw if set           |
+| `nulls`   | Put NULLs `'first'` or `'last'`. Postgres and SQLite emit `NULLS FIRST`/`LAST`. MySQL leads with `(col IS NULL)`; SQL Server with `IIF(col IS NULL, 1, 0)`. ASC when last, DESC when first |
 
 **Rules of thumb:**
 
@@ -149,12 +171,12 @@ Still slow? Re-check the checklist and `EXPLAIN` for an index range scan — usu
 
 Pass a dialect instance into `createPaginator`, for example `new PostgresPaginationDialect()`.
 
-| Dialect    | Class                       | Row compare | `nulls` option     | Default NULL placement (ASC) |
-| ---------- | --------------------------- | ----------- | ------------------ | ---------------------------- |
-| PostgreSQL | `PostgresPaginationDialect` | yes         | yes                | last                         |
-| MySQL      | `MysqlPaginationDialect`    | no          | no (throws if set) | first                        |
-| SQL Server | `MssqlPaginationDialect`    | no          | no (throws if set) | first                        |
-| SQLite     | `SqlitePaginationDialect`   | yes         | yes (SQLite 3.30+) | first                        |
+| Dialect    | Class                       | Row compare | `nulls` option                   | Default NULL placement (ASC) |
+| ---------- | --------------------------- | ----------- | -------------------------------- | ---------------------------- |
+| PostgreSQL | `PostgresPaginationDialect` | yes         | yes                              | last                         |
+| MySQL      | `MysqlPaginationDialect`    | no          | leading `(col IS NULL)`          | first                        |
+| SQL Server | `MssqlPaginationDialect`    | no          | leading `IIF(col IS NULL, 1, 0)` | first                        |
+| SQLite     | `SqlitePaginationDialect`   | yes         | yes (SQLite 3.30+)               | first                        |
 
 If you omit `nulls` on a sort, the dialect’s native default from the table applies.
 
@@ -190,10 +212,7 @@ const paginator = createPaginator({
   // Encrypt so sort values are not readable client-side:
   cursorCodec: codecPipe(superJsonCodec, createAesCodec(process.env.PAGINATION_SECRET!), base64UrlCodec),
   // Or keep tokens short by storing the payload server-side (e.g. Redis):
-  // cursorCodec: stashCodec({
-  //   get: (k) => redis.get(k),
-  //   set: (k, v) => redis.set(k, v),
-  // }),
+  // cursorCodec: codecPipe(superJsonCodec, stashCodec(stash)),
 })
 ```
 
@@ -227,7 +246,7 @@ await paginator.paginate({
 })
 ```
 
-The paginator only adds **order**, **limit**, and the **keyset/offset seek**. Put filters on `query` yourself.
+Sorts replace an existing ORDER BY, and the paginator replaces limit and offset. Put filters on `query` yourself.
 
 **Result shape:**
 
@@ -247,7 +266,7 @@ The paginator only adds **order**, **limit**, and the **keyset/offset seek**. Pu
 
 ### `paginateWithEdges`
 
-Same as `paginate`, but returns Relay-style edges instead of a flat `items` array. Each edge is `{ node, cursor }`; the page flags and `nextPage` / `prevPage` tokens match `paginate`.
+Same as `paginate`, but returns Relay-style edges instead of a flat `items` array. Each edge is `{ node, cursor }`; the page flags and `nextPage` / `prevPage` tokens match `paginate`. Boundary edge cursors are those shared start and end strings.
 
 ```ts
 edges: Array<{ node: T; cursor: string }>
@@ -260,7 +279,7 @@ Failures throw `PaginationError` with a `code`:
 | Code               | Typical cause                                                 |
 | ------------------ | ------------------------------------------------------------- |
 | `INVALID_TOKEN`    | Corrupt/expired token, sort signature mismatch, bad offset    |
-| `INVALID_SORT`     | Empty sorts, or `nulls` on a dialect that does not support it |
+| `INVALID_SORT`     | Empty sorts, duplicate output names                           |
 | `INVALID_LIMIT`    | Non-positive limit, or above `maxLimit`                       |
 | `UNEXPECTED_ERROR` | Internal or codec failure (see `cause`)                       |
 
@@ -315,6 +334,9 @@ Usually no. The library fetches `limit + 1` rows to set `hasNextPage`. `prevPage
 
 **How do I force SQL without row-value compare?**  
 `keysetStrategy: 'portable'`.
+
+**What if a sort column changes during a walk?**  
+A mutable sort column can skip or repeat a row, and the caller owns any snapshot transaction.
 
 ---
 

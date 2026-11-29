@@ -27,6 +27,7 @@ export { emitKeysetPredicate } from './keyset.js'
 
 // sorting
 export type { NullsDirection, SortItem, SortSet } from './sorting.js'
+export { defineSorts } from './sorting.js'
 
 // paginator
 export { createPaginator, paginate, paginateWithEdges } from './paginator.js'

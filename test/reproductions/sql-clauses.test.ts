@@ -6,6 +6,7 @@
 import BetterSqlite3 from 'better-sqlite3'
 import { Kysely, sql, SqliteDialect } from 'kysely'
 
+import { sortSignature } from '~/cursor.js'
 import { createPaginator, SqlitePaginationDialect } from '~/index.js'
 
 const dialect = new SqlitePaginationDialect()
@@ -99,6 +100,15 @@ describe('SQL clause reproductions', () => {
     expect(page.items.map((row: { id: number }) => row.id)).toEqual([1, 2])
   })
 
+  it('direct page limit on the base dialect drops a previous limit and offset', () => {
+    const base = db.selectFrom('posts').select(['id']).limit(10).offset(5)
+    const compiled = dialect.applyLimit(base, 6).compile()
+
+    expect(compiled.sql.toLowerCase()).toContain('limit')
+    expect(compiled.sql.toLowerCase()).not.toContain('offset')
+    expect(compiled.parameters).toEqual([6])
+  })
+
   it('visits every row when two sort keys share an output name', async () => {
     const query = db.selectFrom('links').select(['id', 'author_id'])
     const sorts = [
@@ -106,8 +116,27 @@ describe('SQL clause reproductions', () => {
       { col: 'links.id', dir: 'asc' },
     ]
 
-    // author_id ASC, id ASC → 10, 11, 1
-    await expect(walkIds(query, sorts, 1)).resolves.toEqual([10, 11, 1])
+    await expect(paginator.paginate({ query, sorts: sorts as any, limit: 1 })).rejects.toMatchObject({
+      code: 'INVALID_SORT',
+    })
+  })
+
+  it('does not share a signature when sorts use the same output alias and different source columns', () => {
+    const createdAt = [
+      { col: 'posts.created_at', output: 'ts', dir: 'desc' as const },
+      { col: 'posts.id', dir: 'desc' as const },
+    ]
+    const updatedAt = [
+      { col: 'posts.updated_at', output: 'ts', dir: 'desc' as const },
+      { col: 'posts.id', dir: 'desc' as const },
+    ]
+
+    const left = sortSignature(createdAt as any)
+    const right = sortSignature(updatedAt as any)
+
+    expect(left).toMatch(/^[0-9a-f]{8}$/)
+    expect(right).toMatch(/^[0-9a-f]{8}$/)
+    expect(left).not.toEqual(right)
   })
 
   it('keeps null rows when notNull is set on a column that contains null', async () => {

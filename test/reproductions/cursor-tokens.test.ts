@@ -189,6 +189,30 @@ describe('cursor token reproductions', () => {
     expect(page.startCursor).toBe(page.endCursor)
   })
 
+  it('one stash write per page row', async () => {
+    const storage = new Map<string, string>()
+    const stash: Stash = {
+      get: async (key) => storage.get(key) ?? null,
+      set: async (key, value) => {
+        if (typeof value !== 'string') throw new TypeError(`stash received ${typeof value}`)
+        storage.set(key, value)
+      },
+    }
+
+    const page = await paginateWithEdges({
+      query: rowsBuilder([row]),
+      sorts: sorts as any,
+      limit: 10,
+      dialect,
+      cursorCodec: codecPipe(superJsonCodec, stashCodec(stash)),
+    })
+
+    expect(storage.size).toBe(1)
+    expect(page.startCursor).toBe(page.endCursor)
+    expect(page.edges[0]?.cursor).toBe(page.startCursor)
+    expect(storage.has(page.startCursor!)).toBe(true)
+  })
+
   it('stashCodec used as cursorCodec round-trips a page', async () => {
     const storage = new Map<string, string>()
     const stash: Stash = {

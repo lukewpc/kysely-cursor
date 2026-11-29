@@ -1,3 +1,6 @@
+import type { ReferenceExpression } from 'kysely'
+import { sql } from 'kysely'
+
 import { BasePaginationDialect } from '~/dialect/base.js'
 
 /**
@@ -11,5 +14,10 @@ export class MysqlPaginationDialect extends BasePaginationDialect {
     // at depth when notNull: true opts out of the null-safe tree. Stay on null_safe_or.
     supportsRowValueCompare: false,
     supportsPlainOrKeyset: false,
+  }
+
+  protected override nullSortKey(col: ReferenceExpression<any, any>) {
+    const ref = typeof col === 'string' ? sql.ref(col) : col
+    return sql`(${ref} is null)`
   }
 }
