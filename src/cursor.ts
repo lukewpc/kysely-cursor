@@ -86,24 +86,18 @@ const decodeCursorPayload = async (token: string, keysetCodec: Codec<any, string
   return parsed.data
 }
 
-export const resolvePageTokens = async (
-  rows: object[],
-  sorts: SortSet<any, any, any>,
-  cursorCodec: Codec<any, string>,
+export const resolvePageTokens = (
+  rows: { readonly length: number },
   decodedCursor: DecodedCursor | null,
   overFetched: boolean,
-): Promise<CursorOutgoing> => {
+  startCursor?: string,
+  endCursor?: string,
+): CursorOutgoing => {
   // if no rows, we return no tokens
   if (rows.length === 0) return {}
 
   const inverted = decodedCursor?.type === 'prev'
   const isFirst = !decodedCursor || (decodedCursor.type === 'offset' && decodedCursor.offset === 0)
-
-  const first = rows.at(0)
-  const last = rows.at(-1)
-
-  const startCursor = first ? await cursorCodec.encode(resolveCursor(first, sorts)) : undefined
-  const endCursor = last ? await cursorCodec.encode(resolveCursor(last, sorts)) : undefined
 
   return {
     startCursor,
@@ -119,19 +113,13 @@ export type EdgeOutgoing<T> = {
 }
 
 export const resolveEdges = async <O>(
-  rows: O[],
-  sorts: SortSet<any, any, any>,
-  cursorCodec: Codec<any, string>,
+  rows: readonly O[],
+  cursors: readonly (string | undefined)[],
 ): Promise<EdgeOutgoing<O>[]> => {
   // if no rows, return no edges
   if (rows.length === 0) return []
 
-  return await Promise.all(
-    rows.map(async (row) => {
-      const cursor = await cursorCodec.encode(resolveCursor(row, sorts))
-      return { node: row, cursor }
-    }),
-  )
+  return rows.map((node, index) => ({ node, cursor: cursors[index]! }))
 }
 
 export const getSortOutput = (sort: SortItem<any, any, any, any>) =>

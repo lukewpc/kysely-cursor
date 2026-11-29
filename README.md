@@ -244,7 +244,7 @@ The paginator only adds **order**, **limit**, and the **keyset/offset seek**. Pu
 
 ### `paginateWithEdges`
 
-Same as `paginate`, but returns Relay-style edges instead of a flat `items` array. Each edge is `{ node, cursor }`; the page flags and `nextPage` / `prevPage` tokens match `paginate`.
+Same as `paginate`, but returns Relay-style edges instead of a flat `items` array. Each edge is `{ node, cursor }`; the page flags and `nextPage` / `prevPage` tokens match `paginate`. Boundary edge cursors are those shared start and end strings.
 
 ```ts
 edges: Array<{ node: T; cursor: string }>

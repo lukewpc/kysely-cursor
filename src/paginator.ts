@@ -1,7 +1,9 @@
 import { base64UrlCodec } from './codec/base64Url.js'
+import type { Codec } from './codec/codec.js'
 import { codecPipe } from './codec/codec.js'
 import { superJsonCodec } from './codec/superJson.js'
-import { decodeCursor, getSortOutput, invertNulls, resolveEdges, resolvePageTokens, sortSignature } from './cursor.js'
+import type { DecodedCursor } from './cursor.js'
+import { decodeCursor, getSortOutput, invertNulls, resolveCursor, resolveEdges, resolvePageTokens, sortSignature } from './cursor.js'
 import { PaginationError } from './error.js'
 import type { SortSet } from './sorting.js'
 import { applyDefaultDirection } from './sorting.js'
@@ -14,7 +16,30 @@ export const createPaginator = (opts: PaginatorOptions): Paginator => ({
   paginateWithEdges: (args) => paginateWithEdges({ ...args, ...opts }),
 })
 
-export const paginate = async <DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O>>({
+type PageArgs<DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O>> = PaginateArgs<DB, TB, O, S> & PaginatorOptions
+
+const exposedIndexes = (length: number, all: boolean) => {
+  if (length === 0) return []
+  if (all || length === 1) return Array.from({ length }, (_, index) => index)
+  return [0, length - 1]
+}
+
+const encodeExposedRows = async <O>(
+  rows: readonly O[],
+  sorts: SortSet<any, any, any>,
+  cursorCodec: Codec<any, string>,
+  indexes: readonly number[],
+) => {
+  const cursors: Array<string | undefined> = []
+  for (const index of indexes) {
+    const row = rows[index]
+    if (row === undefined) continue
+    cursors[index] = await cursorCodec.encode(resolveCursor(row, sorts))
+  }
+  return cursors
+}
+
+const queryPage = async <DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O>>({
   query,
   sorts,
   limit,
@@ -22,76 +47,112 @@ export const paginate = async <DB, TB extends keyof DB, O, S extends SortSet<DB,
   dialect,
   cursorCodec = DEFAULT_CURSOR_CODEC,
   keysetStrategy = 'auto',
-  maxLimit,
-}: PaginateArgs<DB, TB, O, S> & PaginatorOptions): Promise<PaginatedResult<O>> => {
-  assertLimitSorts(limit, sorts, maxLimit)
+}: PageArgs<DB, TB, O, S>) => {
+  const decodedCursor = cursor ? await decodeCursor(cursor, cursorCodec) : null
+  const sortsApplied = decodedCursor?.type === 'prev' ? invertSorts(sorts) : sorts
+
+  let q = dialect.applySort(query, sortsApplied)
+  q = dialect.applyLimit(q, limit + 1, decodedCursor?.type)
+
+  if (decodedCursor) {
+    if (decodedCursor.type === 'offset') {
+      q = dialect.applyOffset(q, decodedCursor.offset)
+    } else {
+      const sig = sortSignature(sorts)
+      if (decodedCursor.payload.sig !== sig)
+        throw new PaginationError({ message: 'Page token does not match sort order', code: 'INVALID_TOKEN' })
+
+      q = dialect.applyCursor(q, sortsApplied, decodedCursor, keysetStrategy)
+    }
+  }
+
+  const rows = await q.execute()
+  const items = decodedCursor?.type === 'prev' ? rows.slice(0, limit).reverse() : rows.slice(0, limit)
+
+  return { items, decodedCursor, overFetched: rows.length > limit, cursorCodec, sorts }
+}
+
+const toResult = <O>(
+  items: O[],
+  decodedCursor: DecodedCursor | null,
+  overFetched: boolean,
+  startCursor: string | undefined,
+  endCursor: string | undefined,
+): PaginatedResult<O> => {
+  const { prevPage, nextPage, startCursor: start, endCursor: end } = resolvePageTokens(
+    items,
+    decodedCursor,
+    overFetched,
+    startCursor,
+    endCursor,
+  )
+
+  // Offset past end: no rows and no keyset prev token to invent, but the client
+  // is not on the first page — surface hasPrevPage so UIs can step back via offset.
+  const emptyOffsetPastStart = items.length === 0 && decodedCursor?.type === 'offset' && decodedCursor.offset > 0
+
+  return {
+    items,
+    prevPage,
+    nextPage,
+    startCursor: start,
+    endCursor: end,
+    hasPrevPage: !!prevPage || emptyOffsetPastStart,
+    hasNextPage: !!nextPage,
+  }
+}
+
+const loadEncodedPage = async <DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O>>(
+  args: PageArgs<DB, TB, O, S>,
+  allRows: boolean,
+) => {
+  const { items, decodedCursor, overFetched, cursorCodec, sorts } = await queryPage(args)
+  const cursors = await encodeExposedRows(items, sorts, cursorCodec, exposedIndexes(items.length, allRows))
+  const endCursor = items.length === 0 ? undefined : cursors[items.length - 1]
+  const page = toResult(items, decodedCursor, overFetched, cursors[0], endCursor)
+  return { page, items, cursors }
+}
+
+const rethrowPageError = (error: unknown): never => {
+  if (error instanceof PaginationError) throw error
+  throw new PaginationError({ message: 'Failed to paginate', cause: error as Error, code: 'UNEXPECTED_ERROR' })
+}
+
+export const paginate = async <DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O>>(
+  args: PageArgs<DB, TB, O, S>,
+): Promise<PaginatedResult<O>> => {
+  assertLimitSorts(args.limit, args.sorts, args.maxLimit)
 
   try {
-    const decodedCursor = cursor ? await decodeCursor(cursor, cursorCodec) : null
-    const sortsApplied = decodedCursor?.type === 'prev' ? invertSorts(sorts) : sorts
-
-    let q = dialect.applySort(query, sortsApplied)
-    q = dialect.applyLimit(q, limit + 1, decodedCursor?.type)
-
-    if (decodedCursor) {
-      if (decodedCursor.type === 'offset') {
-        q = dialect.applyOffset(q, decodedCursor.offset)
-      } else {
-        const sig = sortSignature(sorts)
-        if (decodedCursor.payload.sig !== sig)
-          throw new PaginationError({ message: 'Page token does not match sort order', code: 'INVALID_TOKEN' })
-
-        q = dialect.applyCursor(q, sortsApplied, decodedCursor, keysetStrategy)
-      }
-    }
-
-    const rows = await q.execute()
-
-    const items = decodedCursor?.type === 'prev' ? rows.slice(0, limit).reverse() : rows.slice(0, limit)
-
-    const { startCursor, endCursor, prevPage, nextPage } = await resolvePageTokens(
-      items,
-      sorts,
-      cursorCodec,
-      decodedCursor,
-      rows.length > limit,
-    )
-
-    // Offset past end: no rows and no keyset prev token to invent, but the client
-    // is not on the first page — surface hasPrevPage so UIs can step back via offset.
-    const emptyOffsetPastStart = items.length === 0 && decodedCursor?.type === 'offset' && decodedCursor.offset > 0
-
-    return {
-      items,
-      prevPage,
-      nextPage,
-      startCursor,
-      endCursor,
-      hasPrevPage: !!prevPage || emptyOffsetPastStart,
-      hasNextPage: !!nextPage,
-    }
+    const { page } = await loadEncodedPage(args, false)
+    return page
   } catch (error) {
-    if (error instanceof PaginationError) throw error
-    throw new PaginationError({ message: 'Failed to paginate', cause: error as Error, code: 'UNEXPECTED_ERROR' })
+    return rethrowPageError(error)
   }
 }
 
 export const paginateWithEdges = async <DB, TB extends keyof DB, O, S extends SortSet<DB, TB, O>>(
-  args: PaginateArgs<DB, TB, O, S> & PaginatorOptions,
+  args: PageArgs<DB, TB, O, S>,
 ): Promise<PaginatedResultWithEdges<O>> => {
-  const { sorts, cursorCodec = DEFAULT_CURSOR_CODEC } = args
-  const { items, ...paginated } = await paginate(args)
+  assertLimitSorts(args.limit, args.sorts, args.maxLimit)
 
   try {
-    const edges = await resolveEdges(items, sorts, cursorCodec)
+    const { page, items, cursors } = await loadEncodedPage(args, true)
 
-    return {
-      ...paginated,
-      edges,
+    try {
+      const edges = await resolveEdges(items, cursors)
+      const { items: _items, ...paginated } = page
+      return { ...paginated, edges }
+    } catch (error) {
+      if (error instanceof PaginationError) throw error
+      throw new PaginationError({
+        message: 'Failed to generate edges',
+        cause: error as Error,
+        code: 'UNEXPECTED_ERROR',
+      })
     }
   } catch (error) {
-    if (error instanceof PaginationError) throw error
-    throw new PaginationError({ message: 'Failed to generate edges', cause: error as Error, code: 'UNEXPECTED_ERROR' })
+    return rethrowPageError(error)
   }
 }
 
