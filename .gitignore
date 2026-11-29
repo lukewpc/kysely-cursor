@@ -3,6 +3,5 @@ dist
 coverage
 bench/results
 
-openspec
 .grok
 .opencode
