@@ -76,6 +76,8 @@ const page2 = await paginator.paginate({
 
 Use the same pattern with `MysqlPaginationDialect`, `MssqlPaginationDialect`, or `SqlitePaginationDialect`.
 
+**Sub-millisecond timestamps.** `pg`, `mysql2`, and `tedious` turn timestamp columns into JavaScript `Date` values and drop digits past milliseconds. A sort on that `Date` can replay the boundary row, because the next seek compares the original column to the truncated instant. Store the column as `timestamp(3)` (Postgres), `datetime2(3)` (SQL Server), or `DATETIME(3)` (MySQL) when every value should fit in a `Date`.
+
 ---
 
 ## Sorts
