@@ -190,10 +190,7 @@ const paginator = createPaginator({
   // Encrypt so sort values are not readable client-side:
   cursorCodec: codecPipe(superJsonCodec, createAesCodec(process.env.PAGINATION_SECRET!), base64UrlCodec),
   // Or keep tokens short by storing the payload server-side (e.g. Redis):
-  // cursorCodec: stashCodec({
-  //   get: (k) => redis.get(k),
-  //   set: (k, v) => redis.set(k, v),
-  // }),
+  // cursorCodec: codecPipe(superJsonCodec, stashCodec(stash)),
 })
 ```
 
