@@ -7,7 +7,13 @@ type MatchingKeys<Obj, M> = Extract<
   string
 >
 
-type OptionallyQualifiedKey<TB, K extends string> = TB extends string ? K | `${TB}.${K}` : K
+type OptionallyQualifiedKey<TB, K extends string> = IsAny<TB> extends true
+  ? K | `${string}.${K}`
+  : IsUnion<TB> extends true
+    ? K
+    : [TB] extends [string]
+      ? K | `${TB}.${K}`
+      : K
 
 export const applyDefaultDirection = (dir: OrderByDirection | undefined | null): OrderByDirection => dir ?? 'asc'
 
@@ -17,6 +23,8 @@ type Sortable = string | number | boolean | Date | bigint
 
 /** True when `T` is `any` (keeps `SortSet<any, …>` assignable for runtime helpers). */
 type IsAny<T> = 0 extends 1 & T ? true : false
+
+type IsUnion<T, U = T> = (T extends unknown ? ([U] extends [T] ? false : true) : never) extends false ? false : true
 
 /**
  * Constrain `notNull` to the selected column type in `O`:
