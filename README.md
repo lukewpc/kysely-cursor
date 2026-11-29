@@ -78,6 +78,26 @@ Use the same pattern with `MysqlPaginationDialect`, `MssqlPaginationDialect`, or
 
 **Sub-millisecond timestamps.** `pg`, `mysql2`, and `tedious` turn timestamp columns into JavaScript `Date` values and drop digits past milliseconds. A sort on that `Date` can replay the boundary row, because the next seek compares the original column to the truncated instant. Store the column as `timestamp(3)` (Postgres), `datetime2(3)` (SQL Server), or `DATETIME(3)` (MySQL) when every value should fit in a `Date`.
 
+### Full-precision string cursors
+
+Select a text cast as `created_at_key` and set `output` to that field. `col` stays `posts.created_at`, so ordering and the seek use the timestamp column.
+
+```ts
+import { sql } from 'kysely'
+
+const query = db
+  .selectFrom('posts')
+  .select(['id', 'title'])
+  .select(sql<string>`created_at::text`.as('created_at_key'))
+
+const sorts = defineSorts([
+  { col: 'posts.created_at', dir: 'desc', notNull: true, output: 'created_at_key' },
+  { col: 'posts.id', dir: 'desc' },
+])
+```
+
+Other dialects need their own text cast; `timestamptz::text` follows DateStyle, and the cursor string should not be parsed back into `Date`.
+
 ---
 
 ## Sorts
