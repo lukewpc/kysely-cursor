@@ -8,7 +8,7 @@ Each directory matches a note under docs/bugs, docs/design, or docs/ideas. A mis
 - Investigations recorded: 29
 - Proposals recorded: 29
 - Proofs recorded: 29
-- Reviews recorded: 28
+- Reviews recorded: 29
 - Directories written: 29
 
 ## Bugs
@@ -223,10 +223,10 @@ Each directory matches a note under docs/bugs, docs/design, or docs/ideas. A mis
 
 - Source: [docs/design/sort-key-updates.md](../docs/design/sort-key-updates.md)
 - Call: design
-- Decision: unreviewed
-- Confidence: low
+- Decision: accept
+- Confidence: high
 - Investigation: verified
-- Review: missing
+- Review: confirmed
 - Proof commands: 2
 - Result: [design/sort-key-updates/result.md](./design/sort-key-updates/result.md)
 - Recommendation: Keep the strict-after keyset seek and add one README FAQ sentence: a mutable sort column can skip or repeat a row, and the caller owns any snapshot transaction.
