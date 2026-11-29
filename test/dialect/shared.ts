@@ -281,7 +281,7 @@ export const runSharedTests = (
     expect(all.map((r) => r.id)).toEqual(expected.map((r) => r.id))
   })
 
-  // NEW: make sure explicit nulls directive is either honored or rejected per dialect
+  // explicit null placement is honored on every dialect, including those with no NULLS directive
   it('handles explicit NULLS directive according to dialect support', async () => {
     const { page, fetchAllPlainSorted } = createHelpers()
     const sorts: SortSet<TestDB, 'users', TestRow> = [
@@ -289,25 +289,20 @@ export const runSharedTests = (
       { col: 'users.id', dir: 'asc' },
     ]
 
-    if (meta.supportsNullSortDirective) {
-      const expected = await fetchAllPlainSorted(sorts)
-      const first = await page(3, sorts)
-      // because we explicitly asked for NULLS LAST, the first page should start with non-NULLs
-      expect(first.items.some((r) => r.rating !== null)).toBe(true)
+    const expected = await fetchAllPlainSorted(sorts)
+    const first = await page(3, sorts)
+    // because we explicitly asked for NULLS LAST, the first page should start with non-NULLs
+    expect(first.items.some((r) => r.rating !== null)).toBe(true)
 
-      // and full pagination still matches db order
-      const all: TestRow[] = []
-      let token: string | undefined
-      do {
-        const res = await page(3, sorts, token)
-        all.push(...res.items)
-        token = res.nextPage
-      } while (token)
-      expect(all.map((r) => r.id)).toEqual(expected.map((r) => r.id))
-    } else {
-      // dialect should throw because the impl throws in BasePaginationDialect.applySort
-      await expect(page(3, sorts)).rejects.toThrow(/does not support nulls first\/last/i)
-    }
+    // and full pagination still matches db order
+    const all: TestRow[] = []
+    let token: string | undefined
+    do {
+      const res = await page(3, sorts, token)
+      all.push(...res.items)
+      token = res.nextPage
+    } while (token)
+    expect(all.map((r) => r.id)).toEqual(expected.map((r) => r.id))
   })
 
   // regression: walking backward must replay forward pages even when a page boundary
@@ -358,8 +353,7 @@ export const runSharedTests = (
   // same as above, but with an explicit nulls directive — the inverted (backward) query
   // must flip the directive too, otherwise the backward order is not the reverse of the
   // forward order and pages come back wrong across the NULL boundary
-  const itSupportsNulls = meta.supportsNullSortDirective ? it : it.skip
-  itSupportsNulls('walks backward across a NULL boundary with an explicit nulls directive', async () => {
+  it('walks backward across a NULL boundary with an explicit nulls directive', async () => {
     const { baseBuilder, paginator, page } = createHelpers()
     const sorts: SortSet<TestDB, 'users', TestRow> = [
       { col: 'users.rating', dir: 'asc', nulls: 'last' },
@@ -429,22 +423,20 @@ export const runSharedTests = (
       ],
     ]
 
-    if (meta.supportsNullSortDirective) {
-      sortVariants.push(
-        [
-          { col: 'users.rating', dir: 'asc', nulls: 'first' },
-          { col: 'users.id', dir: 'asc' },
-        ],
-        [
-          { col: 'users.rating', dir: 'asc', nulls: 'last' },
-          { col: 'users.id', dir: 'desc' },
-        ],
-        [
-          { col: 'users.rating', dir: 'desc', nulls: 'first' },
-          { col: 'users.id', dir: 'asc' },
-        ],
-      )
-    }
+    sortVariants.push(
+      [
+        { col: 'users.rating', dir: 'asc', nulls: 'first' },
+        { col: 'users.id', dir: 'asc' },
+      ],
+      [
+        { col: 'users.rating', dir: 'asc', nulls: 'last' },
+        { col: 'users.id', dir: 'desc' },
+      ],
+      [
+        { col: 'users.rating', dir: 'desc', nulls: 'first' },
+        { col: 'users.id', dir: 'asc' },
+      ],
+    )
 
     const ids = (pages: TestRow[][]) => pages.map((p) => p.map((r) => r.id))
 

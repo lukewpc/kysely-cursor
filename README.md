@@ -115,7 +115,7 @@ const sorts = defineSorts([
 | `dir`     | `'asc'` (default) or `'desc'`                                                                          |
 | `output`  | Field name on each result row. Defaults to the last segment of `col` (so `posts.id` → `id`)            |
 | `notNull` | Opt-in guarantee that this column has no NULLs; unlocks faster SQL (see [Faster seeks](#faster-seeks)) |
-| `nulls`   | Put NULLs `'first'` or `'last'`. Postgres and SQLite only; MySQL and SQL Server throw if set           |
+| `nulls`   | Put NULLs `'first'` or `'last'`. Postgres and SQLite emit `NULLS FIRST`/`LAST`. MySQL leads with `(col IS NULL)`; SQL Server with `IIF(col IS NULL, 1, 0)`. ASC when last, DESC when first |
 
 **Rules of thumb:**
 
@@ -171,12 +171,12 @@ Still slow? Re-check the checklist and `EXPLAIN` for an index range scan — usu
 
 Pass a dialect instance into `createPaginator`, for example `new PostgresPaginationDialect()`.
 
-| Dialect    | Class                       | Row compare | `nulls` option     | Default NULL placement (ASC) |
-| ---------- | --------------------------- | ----------- | ------------------ | ---------------------------- |
-| PostgreSQL | `PostgresPaginationDialect` | yes         | yes                | last                         |
-| MySQL      | `MysqlPaginationDialect`    | no          | no (throws if set) | first                        |
-| SQL Server | `MssqlPaginationDialect`    | no          | no (throws if set) | first                        |
-| SQLite     | `SqlitePaginationDialect`   | yes         | yes (SQLite 3.30+) | first                        |
+| Dialect    | Class                       | Row compare | `nulls` option                   | Default NULL placement (ASC) |
+| ---------- | --------------------------- | ----------- | -------------------------------- | ---------------------------- |
+| PostgreSQL | `PostgresPaginationDialect` | yes         | yes                              | last                         |
+| MySQL      | `MysqlPaginationDialect`    | no          | leading `(col IS NULL)`          | first                        |
+| SQL Server | `MssqlPaginationDialect`    | no          | leading `IIF(col IS NULL, 1, 0)` | first                        |
+| SQLite     | `SqlitePaginationDialect`   | yes         | yes (SQLite 3.30+)               | first                        |
 
 If you omit `nulls` on a sort, the dialect’s native default from the table applies.
 
@@ -279,7 +279,7 @@ Failures throw `PaginationError` with a `code`:
 | Code               | Typical cause                                                 |
 | ------------------ | ------------------------------------------------------------- |
 | `INVALID_TOKEN`    | Corrupt/expired token, sort signature mismatch, bad offset    |
-| `INVALID_SORT`     | Empty sorts, duplicate output names, or `nulls` on a dialect that does not support it |
+| `INVALID_SORT`     | Empty sorts, duplicate output names                           |
 | `INVALID_LIMIT`    | Non-positive limit, or above `maxLimit`                       |
 | `UNEXPECTED_ERROR` | Internal or codec failure (see `cause`)                       |
 

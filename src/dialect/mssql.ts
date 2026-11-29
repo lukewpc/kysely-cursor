@@ -1,4 +1,5 @@
-import type { SelectQueryBuilder } from 'kysely'
+import type { ReferenceExpression, SelectQueryBuilder } from 'kysely'
+import { sql } from 'kysely'
 
 import { BasePaginationDialect } from '~/dialect/base.js'
 
@@ -21,5 +22,10 @@ export class MssqlPaginationDialect extends BasePaginationDialect {
   ): SelectQueryBuilder<DB, TB, O> {
     const cleared = builder.clearLimit().clearOffset()
     return cursorType === 'offset' ? cleared.fetch(limit) : cleared.top(limit)
+  }
+
+  protected override nullSortKey(col: ReferenceExpression<any, any>) {
+    const ref = typeof col === 'string' ? sql.ref(col) : col
+    return sql`IIF(${ref} IS NULL, 1, 0)`
   }
 }
