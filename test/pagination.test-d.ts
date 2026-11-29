@@ -7,7 +7,7 @@ import { PostgresPaginationDialect } from '~/dialect/postgres.js'
 import type { SortSet } from '~/sorting.js'
 import type { PaginatedResult, PaginatedResultWithEdges } from '~/types.js'
 
-import { createPaginator } from '../src/index.js'
+import { createPaginator, defineSorts } from '../src/index.js'
 
 type UserRow = {
   id: number
@@ -476,6 +476,32 @@ describe('paginate (type-level)', () => {
       ],
       limit: 10,
     })
+  })
+
+  it('keeps literal dir and notNull from defineSorts and rejects a nullable final column', async () => {
+    const builder = makeBuilder<DB, 'users', UserRow>([])
+    const paginator = createPaginator({ dialect: new PostgresPaginationDialect() })
+
+    const sorts = defineSorts([
+      { col: 'users.created_at', dir: 'desc', notNull: true },
+      { col: 'users.id', dir: 'desc' },
+    ])
+    expectTypeOf<(typeof sorts)[0]['dir']>().toEqualTypeOf<'desc'>()
+    expectTypeOf<(typeof sorts)[0]['notNull']>().toEqualTypeOf<true>()
+
+    await paginator.paginate({
+      query: builder,
+      sorts,
+      limit: 10,
+    })
+
+    const nullableFinal = defineSorts([
+      { col: 'users.id', dir: 'desc' },
+      { col: 'users.name', dir: 'asc' },
+    ])
+
+    // @ts-expect-error - nullable final column
+    await paginator.paginate({ query: builder, sorts: nullableFinal, limit: 10 })
   })
 
   it('rejects non-existent output keys and invalid shapes on sorts at compile time', () => {

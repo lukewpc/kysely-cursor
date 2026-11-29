@@ -17,6 +17,8 @@ type OptionallyQualifiedKey<TB, K extends string> = IsAny<TB> extends true
 
 export const applyDefaultDirection = (dir: OrderByDirection | undefined | null): OrderByDirection => dir ?? 'asc'
 
+export const defineSorts = <const S>(sorts: S) => sorts
+
 export type NullsDirection = 'first' | 'last'
 
 type Sortable = string | number | boolean | Date | bigint

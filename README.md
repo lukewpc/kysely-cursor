@@ -42,7 +42,7 @@ Requires **Node ≥ 20**, **ESM only**, and **Kysely ≥ 0.28.6** (peer dependen
 
 ```ts
 import { Kysely } from 'kysely'
-import { createPaginator, PostgresPaginationDialect } from 'kysely-cursor'
+import { createPaginator, defineSorts, PostgresPaginationDialect } from 'kysely-cursor'
 
 type DB = { posts: { id: number; title: string; created_at: Date } }
 
@@ -54,10 +54,10 @@ const paginator = createPaginator({
 
 // Last sort column must be unique and non-null (usually the primary key).
 // notNull: true on non-null columns enables faster seek SQL — see below.
-const sorts = [
+const sorts = defineSorts([
   { col: 'posts.created_at', dir: 'desc', notNull: true },
   { col: 'posts.id', dir: 'desc' },
-] as const
+])
 
 const query = db.selectFrom('posts').select(['id', 'title', 'created_at'])
 
@@ -81,10 +81,10 @@ Use the same pattern with `MysqlPaginationDialect`, `MssqlPaginationDialect`, or
 ## Sorts
 
 ```ts
-const sorts = [
+const sorts = defineSorts([
   { col: 'posts.created_at', dir: 'desc', notNull: true },
   { col: 'posts.id', dir: 'desc' }, // unique tie-breaker
-] as const
+])
 ```
 
 | Field     | Meaning                                                                                                |
